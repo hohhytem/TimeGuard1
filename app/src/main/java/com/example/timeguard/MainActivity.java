@@ -6,6 +6,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.AppOpsManager;
 import android.app.TimePickerDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.widget.Toast;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -48,6 +51,7 @@ public class MainActivity extends Activity {
     private TextView status, appsValue, fromValue, toValue;
     private View accessCard;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private String builtFor;
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
@@ -75,18 +79,23 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // The widget may have changed settings while the app was in the background.
+        if (!settingsKey().equals(builtFor)) build(false);
+        Widget.update(this);
         handler.removeCallbacks(refresh);
         handler.post(refresh);
     }
 
     @Override protected void onPause() {
         super.onPause();
+        Widget.update(this);
         handler.removeCallbacks(refresh);
     }
 
     @SuppressWarnings("deprecation")
     private void build(boolean animate) {
         theme = Theme.get(this);
+        builtFor = settingsKey();
         getWindow().setStatusBarColor(theme.bg);
         getWindow().setNavigationBarColor(theme.bg);
         getWindow().getDecorView().setSystemUiVisibility(theme.dark ? 0
@@ -152,6 +161,15 @@ public class MainActivity extends Activity {
         themes.addView(text("ТЕМА", 12, theme.muted));
         for (int i = 0; i < Theme.ALL.length; i++) themeRow(themes, i);
 
+        pill(root, "Добавить виджет на экран", false, () -> {
+            AppWidgetManager widgets = AppWidgetManager.getInstance(this);
+            if (widgets.isRequestPinAppWidgetSupported()) {
+                widgets.requestPinAppWidget(new ComponentName(this, Widget.class), null, null);
+            } else {
+                Toast.makeText(this, "Добавь виджет через долгое нажатие на рабочем столе",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
         pill(root, "Проверить уведомление", true,
                 () -> WatchService.alert(this, Config.limit(this)));
         pill(root, "Настройки в системе", false,
@@ -207,6 +225,11 @@ public class MainActivity extends Activity {
         if (on) startForegroundService(service);
         else stopService(service);
         return true;
+    }
+
+    private String settingsKey() {
+        return Theme.index(this) + " " + Config.limit(this) + " "
+                + Config.prefs(this).getBoolean("enabled", false);
     }
 
     private int dialogStyle() {

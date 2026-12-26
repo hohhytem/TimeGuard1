@@ -43,6 +43,7 @@ public class WatchService extends Service {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             check();
+            refreshWidget();
             handler.postDelayed(this, TICK);
         }
     };
@@ -71,7 +72,18 @@ public class WatchService extends Service {
     @Override public void onDestroy() {
         handler.removeCallbacks(tick);
         sessionMs = 0;
+        Widget.update(this);
         super.onDestroy();
+    }
+
+    private String widgetState;
+
+    /** Redraws the widget only when something on it has changed. */
+    private void refreshWidget() {
+        String state = sessionMs / 1000 + " " + Config.limit(this) + " " + Theme.index(this);
+        if (state.equals(widgetState)) return;
+        widgetState = state;
+        Widget.update(this);
     }
 
     private void check() {
