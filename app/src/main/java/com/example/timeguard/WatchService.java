@@ -27,7 +27,9 @@ public class WatchService extends Service {
     private static final String CH_ALERT = "alert";
     private static final int ID_SERVICE = 1;
     private static final int ID_ALERT = 2;
+    private static final int ID_DAILY = 3;
     private static final long TICK = 3000;
+    private long todayCheckedAt;
 
     /** Shown on the main screen. */
     static volatile long sessionMs = 0;
@@ -43,6 +45,7 @@ public class WatchService extends Service {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             check();
+            checkDay();
             refreshWidget();
             handler.postDelayed(this, TICK);
         }
@@ -76,11 +79,30 @@ public class WatchService extends Service {
         super.onDestroy();
     }
 
+    /** One alert at the daily limit, then one more for every extra 30 minutes. */
+    private void checkDay() {
+        long now = SystemClock.elapsedRealtime();
+        if (todayCheckedAt != 0 && now - todayCheckedAt < 15_000L) return;
+        todayCheckedAt = now;
+
+        long minutes = Today.refresh(this) / 60_000L;
+        int limit = Config.daily(this);
+        if (minutes < limit) return;
+        long level = (minutes - limit) / 30;
+        // The key includes the day and the limit, so changing either re-arms the alert.
+        String key = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) + ":" + limit + ":" + level;
+        if (key.equals(Config.prefs(this).getString("dailyAlert", null))) return;
+        Config.prefs(this).edit().putString("dailyAlert", key).apply();
+        show(this, ID_DAILY, "📊 ЛИМИТ НА ДЕНЬ",
+                "За сегодня уже " + Today.clock(minutes * 60_000L) + ". На сегодня хватит.");
+    }
+
     private String widgetState;
 
     /** Redraws the widget only when something on it has changed. */
     private void refreshWidget() {
-        String state = sessionMs / 1000 + " " + Config.limit(this) + " " + Theme.index(this);
+        String state = sessionMs / 1000 + " " + Config.limit(this) + " " + Theme.index(this)
+                + " " + Today.ms / 60_000L;
         if (state.equals(widgetState)) return;
         widgetState = state;
         Widget.update(this);
@@ -181,14 +203,18 @@ public class WatchService extends Service {
     }
 
     static void alert(Context c, long minutes) {
+        show(c, ID_ALERT, "⛔ ХВАТИТ ЗАЛИПАТЬ",
+                "Ты здесь уже " + minutes + " мин. Закрывай прямо сейчас.");
+    }
+
+    private static void show(Context c, int id, String title, String text) {
         createChannels(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        String text = "Ты здесь уже " + minutes + " мин. Закрывай прямо сейчас.";
         // Cancel first so that a repeat pops up and sounds again.
-        nm.cancel(ID_ALERT);
-        nm.notify(ID_ALERT, new Notification.Builder(c, CH_ALERT)
+        nm.cancel(id);
+        nm.notify(id, new Notification.Builder(c, CH_ALERT)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentTitle("⛔ ХВАТИТ ЗАЛИПАТЬ")
+                .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setColor(Theme.get(c).accent)

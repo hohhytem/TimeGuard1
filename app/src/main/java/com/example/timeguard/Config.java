@@ -31,6 +31,7 @@ final class Config {
 
     static int limit(Context c)  { return prefs(c).getInt("limit", 20); }
     static int repeat(Context c) { return prefs(c).getInt("repeat", 5); }
+    static int daily(Context c)  { return prefs(c).getInt("daily", 60); }
     static int pause(Context c)  { return prefs(c).getInt("pause", 5); }
     /** Minutes from midnight. Equal values mean around the clock. */
     static int from(Context c)   { return prefs(c).getInt("from", 0); }

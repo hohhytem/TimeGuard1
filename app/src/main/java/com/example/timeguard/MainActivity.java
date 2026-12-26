@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     private DialView dial;
     private TextView status, appsValue, fromValue, toValue;
     private View accessCard;
+    private DotText today;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String builtFor;
 
@@ -59,6 +60,9 @@ public class MainActivity extends Activity {
             boolean on = Config.prefs(MainActivity.this).getBoolean("enabled", false);
             dial.set(WatchService.sessionMs / 1000, Config.limit(MainActivity.this));
             accessCard.setVisibility(access ? View.GONE : View.VISIBLE);
+            if (access) today.setText(Today.clock(Today.ms));
+            // The service keeps the total fresh; without it, count here now and then.
+            if (access && !on && System.currentTimeMillis() % 10_000 < 500) Today.refresh(MainActivity.this);
             status.setText(!access ? "НУЖЕН ДОСТУП" : on ? "СЛЕЖУ" : "ВЫКЛЮЧЕНО");
             handler.postDelayed(this, 500);
         }
@@ -79,6 +83,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (hasUsageAccess()) Today.refresh(this);
         // The widget may have changed settings while the app was in the background.
         if (!settingsKey().equals(builtFor)) build(false);
         Widget.update(this);
@@ -147,9 +152,15 @@ public class MainActivity extends Activity {
         apps.addView(appsValue);
         clickable(apps, this::pickApps);
 
-        stepper("ЛИМИТ, МИН", "limit", Config.limit(this));
-        stepper("ПОВТОР КАЖДЫЕ, МИН", "repeat", Config.repeat(this));
-        stepper("ПЕРЕРЫВ ДЛЯ СБРОСА, МИН", "pause", Config.pause(this));
+        LinearLayout day = card();
+        day.addView(text("СЕГОДНЯ, Ч:ММ", 12, theme.muted));
+        today = new DotText(this, Today.clock(Today.ms), 7, theme.text);
+        day.addView(today, new LinearLayout.LayoutParams(-2, -2));
+
+        stepper("ЛИМИТ В ДЕНЬ, МИН", "daily", Config.daily(this), 5, 720);
+        stepper("ЛИМИТ ЗА ЗАХОД, МИН", "limit", Config.limit(this), 1, 240);
+        stepper("ПОВТОР КАЖДЫЕ, МИН", "repeat", Config.repeat(this), 1, 240);
+        stepper("ПЕРЕРЫВ ДЛЯ СБРОСА, МИН", "pause", Config.pause(this), 1, 240);
 
         LinearLayout hours = card();
         hours.addView(text("ЧАСЫ РАБОТЫ (РАВНЫЕ = КРУГЛОСУТОЧНО)", 12, theme.muted));
@@ -306,21 +317,21 @@ public class MainActivity extends Activity {
         return v;
     }
 
-    private void stepper(String title, String key, int initial) {
+    private void stepper(String title, String key, int initial, int step, int max) {
         LinearLayout c = card();
         c.addView(text(title, 12, theme.muted));
         LinearLayout r = row(c);
         final int[] value = {initial};
         DotText number = new DotText(this, String.valueOf(initial), 5, theme.text);
-        round(r, "−", () -> change(key, value, -1, number));
+        round(r, "−", () -> change(key, value, -step, step, max, number));
         FrameLayout middle = new FrameLayout(this);
         middle.addView(number, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         r.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
-        round(r, "+", () -> change(key, value, 1, number));
+        round(r, "+", () -> change(key, value, step, step, max, number));
     }
 
-    private void change(String key, int[] value, int step, DotText number) {
-        value[0] = Math.max(1, Math.min(240, value[0] + step));
+    private void change(String key, int[] value, int delta, int min, int max, DotText number) {
+        value[0] = Math.max(min, Math.min(max, value[0] + delta));
         Config.prefs(this).edit().putInt(key, value[0]).apply();
         number.setText(String.valueOf(value[0]));
     }

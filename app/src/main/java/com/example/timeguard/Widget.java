@@ -126,7 +126,7 @@ public class Widget extends AppWidgetProvider {
         paint.setTextSize(36);
         String state = !access ? "НЕТ ДОСТУПА" : on ? "СЛЕЖУ" : "ВЫКЛ";
         c.drawText(state, center, center + 75, paint);
-        c.drawText("лимит " + limit + " мин", center, center + 120, paint);
+        c.drawText("за день " + Today.clock(Today.ms), center, center + 120, paint);
         return bitmap;
     }
 
