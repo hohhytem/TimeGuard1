@@ -28,8 +28,10 @@ public class WatchService extends Service {
     private static final int ID_SERVICE = 1;
     private static final int ID_ALERT = 2;
     private static final int ID_DAILY = 3;
-    private static final long TICK = 3000;
+    private static final long TICK = 1000;
     private long todayCheckedAt;
+    private Overlay overlay;
+    private boolean inTarget;
 
     /** Shown on the main screen. */
     static volatile long sessionMs = 0;
@@ -53,6 +55,11 @@ public class WatchService extends Service {
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
+    @Override public void onCreate() {
+        super.onCreate();
+        overlay = new Overlay(this);
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         createChannels(this);
         Notification n = new Notification.Builder(this, CH_SERVICE)
@@ -75,6 +82,7 @@ public class WatchService extends Service {
     @Override public void onDestroy() {
         handler.removeCallbacks(tick);
         sessionMs = 0;
+        overlay.clear();
         Widget.update(this);
         super.onDestroy();
     }
@@ -93,15 +101,16 @@ public class WatchService extends Service {
         String key = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) + ":" + limit + ":" + level;
         if (key.equals(Config.prefs(this).getString("dailyAlert", null))) return;
         Config.prefs(this).edit().putString("dailyAlert", key).apply();
-        show(this, ID_DAILY, "📊 ЛИМИТ НА ДЕНЬ",
-                "За сегодня уже " + Today.clock(minutes * 60_000L) + ". На сегодня хватит.");
+        String text = "За сегодня уже " + Today.clock(minutes * 60_000L) + ". На сегодня хватит.";
+        show(this, ID_DAILY, "📊 ЛИМИТ НА ДЕНЬ", text);
+        if (inTarget && Config.hard(this)) overlay.showBlock(text);
     }
 
     private String widgetState;
 
     /** Redraws the widget only when something on it has changed. */
     private void refreshWidget() {
-        String state = sessionMs / 1000 + " " + Config.limit(this) + " " + Theme.index(this)
+        String state = sessionMs / 5000 + " " + Config.sessionLimit(this) + " " + Theme.index(this)
                 + " " + Today.ms / 60_000L;
         if (state.equals(widgetState)) return;
         widgetState = state;
@@ -116,30 +125,40 @@ public class WatchService extends Service {
         readForeground();
 
         PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        boolean inTarget = power.isInteractive()
+        inTarget = power.isInteractive()
                 && currentPkg != null
                 && Config.apps(this).contains(currentPkg);
 
-        // A long enough break (or leaving the active hours) ends the session.
+        // A long enough break ends the session.
         boolean rested = now - lastSeen > Config.pause(this) * 60_000L;
-        if (!activeNow() || (!inTarget && rested)) {
-            reset();
-            return;
-        }
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (!inTarget) {
-            nm.cancel(ID_ALERT);
+            overlay.clear();
+            if (rested) reset();
+            else nm.cancel(ID_ALERT);
             return;
         }
         if (rested) reset();
         lastSeen = now;
         sessionMs += delta;
 
-        boolean first = lastAlertAt < 0 && sessionMs >= Config.limit(this) * 60_000L;
+        int limit = Config.sessionLimit(this);
+        if (Config.counter(this)) overlay.showCounter(sessionMs, sessionMs >= limit * 60_000L);
+        else overlay.hideCounter();
+
+        // Active hours only gate the alerts; night mode alerts regardless of them.
+        boolean night = Config.nightNow(this);
+        if (!activeNow() && !night) return;
+
+        boolean first = lastAlertAt < 0 && sessionMs >= limit * 60_000L;
         boolean again = lastAlertAt >= 0 && sessionMs - lastAlertAt >= Config.repeat(this) * 60_000L;
         if (first || again) {
             lastAlertAt = sessionMs;
             alert(this, sessionMs / 60_000L);
+            if (Config.hard(this)) {
+                overlay.showBlock(night ? "Ночь на дворе. Иди спать."
+                        : "Ты здесь уже " + sessionMs / 60_000L + " мин.");
+            }
         }
     }
 

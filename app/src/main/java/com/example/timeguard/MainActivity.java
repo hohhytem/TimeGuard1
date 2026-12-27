@@ -51,6 +51,9 @@ public class MainActivity extends Activity {
     private TextView status, appsValue, fromValue, toValue;
     private View accessCard;
     private DotText today;
+    private WeekView week;
+    private TextView stats;
+    private Overlay preview;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String builtFor;
 
@@ -58,9 +61,14 @@ public class MainActivity extends Activity {
         @Override public void run() {
             boolean access = hasUsageAccess();
             boolean on = Config.prefs(MainActivity.this).getBoolean("enabled", false);
-            dial.set(WatchService.sessionMs / 1000, Config.limit(MainActivity.this));
+            dial.set(WatchService.sessionMs / 1000, Config.sessionLimit(MainActivity.this));
             accessCard.setVisibility(access ? View.GONE : View.VISIBLE);
-            if (access) today.setText(Today.clock(Today.ms));
+            if (access) {
+                today.setText(Today.clock(Today.ms));
+                week.set(Today.week(MainActivity.this));
+                stats.setText("Заходов сегодня: " + Today.opens + "\nДней подряд в лимите: "
+                        + Today.streak(MainActivity.this));
+            }
             // The service keeps the total fresh; without it, count here now and then.
             if (access && !on && System.currentTimeMillis() % 10_000 < 500) Today.refresh(MainActivity.this);
             status.setText(!access ? "НУЖЕН ДОСТУП" : on ? "СЛЕЖУ" : "ВЫКЛЮЧЕНО");
@@ -156,6 +164,27 @@ public class MainActivity extends Activity {
         day.addView(text("СЕГОДНЯ, Ч:ММ", 12, theme.muted));
         today = new DotText(this, Today.clock(Today.ms), 7, theme.text);
         day.addView(today, new LinearLayout.LayoutParams(-2, -2));
+        stats = text("", 14, theme.muted);
+        day.addView(stats);
+
+        LinearLayout weekCard = card();
+        weekCard.addView(text("НЕДЕЛЯ", 12, theme.muted));
+        week = new WeekView(this, theme);
+        weekCard.addView(week, new LinearLayout.LayoutParams(-1, -2));
+
+        option("СЧЁТЧИК ПОВЕРХ ПРИЛОЖЕНИЯ", "Таймер на экране, пока ты там. Его можно перетащить.",
+                "counter", true);
+        option("РЕЖИМ «ЖЁСТКАЧ»", "При переборе экран закрывается на 30 секунд.", "hard", true);
+        pill(root, "Проверить жёсткач", false, () -> {
+            if (!Settings.canDrawOverlays(this)) {
+                askOverlay();
+                return;
+            }
+            if (preview == null) preview = new Overlay(this);
+            preview.showBlock("Это проверка.");
+        });
+        option("НОЧНОЙ РЕЖИМ", "С 23:00 до 07:00 лимит за заход короче.", "night", false);
+        stepper("НОЧНОЙ ЛИМИТ, МИН", "nightLimit", Config.nightLimit(this), 1, 240);
 
         stepper("ЛИМИТ В ДЕНЬ, МИН", "daily", Config.daily(this), 5, 720);
         stepper("ЛИМИТ ЗА ЗАХОД, МИН", "limit", Config.limit(this), 1, 240);
@@ -219,6 +248,34 @@ public class MainActivity extends Activity {
         ghost.animate().alpha(0).setDuration(450).withEndAction(() -> content.removeView(ghost)).start();
         handler.removeCallbacks(refresh);
         handler.post(refresh);
+    }
+
+    private void option(String title, String hint, String key, boolean needsOverlay) {
+        LinearLayout c = card();
+        LinearLayout r = row(c);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(title, 14, theme.text));
+        texts.addView(text(hint, 12, theme.muted));
+        r.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        ToggleView toggle = new ToggleView(this, theme,
+                Config.prefs(this).getBoolean(key, false), on -> {
+            if (on && needsOverlay && !Settings.canDrawOverlays(this)) {
+                askOverlay();
+                return false;
+            }
+            Config.prefs(this).edit().putBoolean(key, on).apply();
+            return true;
+        });
+        toggle.setContentDescription(title);
+        r.addView(toggle);
+    }
+
+    private void askOverlay() {
+        Toast.makeText(this, "Разреши TimeGuard показ поверх других приложений и включи ещё раз",
+                Toast.LENGTH_LONG).show();
+        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getPackageName())));
     }
 
     private boolean setEnabledState(boolean on) {
@@ -413,6 +470,7 @@ public class MainActivity extends Activity {
                 })
                 .setPositiveButton("Готово", (d, w) -> {
                     Config.prefs(this).edit().putStringSet("apps", selected).apply();
+                    Today.forgetBackfill(this);
                     updateButtons();
                 })
                 .setNegativeButton("Отмена", null)

@@ -66,7 +66,7 @@ public class Widget extends AppWidgetProvider {
         Theme theme = Theme.ALL[index];
         boolean access = hasAccess(c);
         boolean on = access && Config.prefs(c).getBoolean("enabled", false);
-        Bitmap dial = draw(theme, WatchService.sessionMs / 1000, Config.limit(c), access, on);
+        Bitmap dial = draw(theme, WatchService.sessionMs / 1000, Config.sessionLimit(c), access, on);
         PendingIntent open = PendingIntent.getActivity(c, 10,
                 new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
 

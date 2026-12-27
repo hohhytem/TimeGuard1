@@ -29,6 +29,16 @@ final class DotText extends View {
         animateIn(250);
     }
 
+    /** Updates without the dot wave, for values that change every second. */
+    void setTextNow(String s, int color) {
+        boolean resize = s.length() != text.length();
+        text = s;
+        paint.setColor(color);
+        setContentDescription(s);
+        if (resize) requestLayout();
+        invalidate();
+    }
+
     void animateIn(long ms) {
         if (animator != null) animator.cancel();
         animator = ValueAnimator.ofFloat(0, 1).setDuration(ms);
