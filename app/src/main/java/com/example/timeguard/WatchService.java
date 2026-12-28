@@ -135,7 +135,8 @@ public class WatchService extends Service {
         boolean rested = now - lastSeen > Config.pause(this) * 60_000L;
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (!inTarget) {
-            overlay.clear();
+            // The block stays: a cancelled "Recents" gesture reports leaving but no return.
+            overlay.hideCounter();
             if (rested) reset();
             else nm.cancel(ID_ALERT);
             return;
@@ -185,6 +186,7 @@ public class WatchService extends Service {
         lastAlertAt = -1;
         blockPending = false;
         blockMessage = null;
+        overlay.hideBlock();
         getSystemService(NotificationManager.class).cancel(ID_ALERT);
     }
 
