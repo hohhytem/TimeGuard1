@@ -10,6 +10,7 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -30,6 +31,7 @@ final class Overlay {
     private TextView counterDay;
     private View block;
     private AudioFocusRequest focus;
+    private long leftAt;
 
     Overlay(Context context) {
         c = context.getApplicationContext();
@@ -71,8 +73,16 @@ final class Overlay {
 
     boolean blocking() { return block != null; }
 
+    /** The app behind still counts as open for a moment after "leave" is pressed. */
+    boolean justLeft() { return leftAt > 0 && SystemClock.elapsedRealtime() - leftAt < 2500; }
+
     /** Full-screen pause: 30 seconds before the "stay" button becomes available. */
     void showBlock(String message) {
+        showBlock(message, null);
+    }
+
+    /** onStay runs only if the user waits out the countdown and chooses to stay. */
+    void showBlock(String message, Runnable onStay) {
         if (block != null || !Settings.canDrawOverlays(c)) return;
         Theme theme = Theme.get(c);
         LinearLayout screen = new LinearLayout(c);
@@ -91,13 +101,17 @@ final class Overlay {
         TextView leave = button("Выйти", theme.accent, 0xFFFFFFFF);
         leave.setOnClickListener(v -> {
             hideBlock();
+            leftAt = SystemClock.elapsedRealtime();
             c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         });
         screen.addView(leave, new LinearLayout.LayoutParams(-1, -2));
         TextView stay = button("Подожди...", theme.card, theme.muted);
         stay.setEnabled(false);
-        stay.setOnClickListener(v -> hideBlock());
+        stay.setOnClickListener(v -> {
+            hideBlock();
+            if (onStay != null) onStay.run();
+        });
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
         under.topMargin = px(12);
         screen.addView(stay, under);

@@ -32,6 +32,8 @@ public class WatchService extends Service {
     private long todayCheckedAt;
     private Overlay overlay;
     private boolean inTarget;
+    private boolean blockPending;
+    private String blockMessage;
 
     /** Shown on the main screen. */
     static volatile long sessionMs = 0;
@@ -103,7 +105,7 @@ public class WatchService extends Service {
         Config.prefs(this).edit().putString("dailyAlert", key).apply();
         String text = "За сегодня уже " + Today.clock(minutes * 60_000L) + ". На сегодня хватит.";
         show(this, ID_DAILY, "📊 ЛИМИТ НА ДЕНЬ", text);
-        if (inTarget && Config.hard(this)) overlay.showBlock(text);
+        if (inTarget && Config.hard(this)) triggerBlock(text);
     }
 
     private String widgetState;
@@ -140,7 +142,12 @@ public class WatchService extends Service {
         }
         if (rested) reset();
         lastSeen = now;
+        // The session keeps counting while an unfinished block is brought back.
         sessionMs += delta;
+        if (blockPending && Config.hard(this)) {
+            if (!overlay.blocking() && !overlay.justLeft()) triggerBlock(blockMessage);
+            return;
+        }
 
         int limit = Config.sessionLimit(this);
         if (Config.counter(this)) overlay.showCounter(sessionMs, sessionMs >= limit * 60_000L);
@@ -156,15 +163,28 @@ public class WatchService extends Service {
             lastAlertAt = sessionMs;
             alert(this, sessionMs / 60_000L);
             if (Config.hard(this)) {
-                overlay.showBlock(night ? "Ночь на дворе. Иди спать."
+                triggerBlock(night ? "Ночь на дворе. Иди спать."
                         : "Ты здесь уже " + sessionMs / 60_000L + " мин.");
             }
         }
     }
 
+    /** The block stays pending until the user waits it out or takes a full break. */
+    private void triggerBlock(String message) {
+        blockPending = true;
+        blockMessage = message;
+        overlay.showBlock(message, () -> {
+            blockPending = false;
+            blockMessage = null;
+            lastAlertAt = sessionMs;
+        });
+    }
+
     private void reset() {
         sessionMs = 0;
         lastAlertAt = -1;
+        blockPending = false;
+        blockMessage = null;
         getSystemService(NotificationManager.class).cancel(ID_ALERT);
     }
 
