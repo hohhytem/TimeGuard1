@@ -1,5 +1,10 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,3 +25,16 @@ jobs:
         with:
           name: TimeGuard-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify the APK
+        run: |
+          tools="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)"
+          "$tools/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          "$tools/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -5
+      - name: Publish the plain APK to the apk branch
+        run: |
+          mkdir out && cp app/build/outputs/apk/debug/app-debug.apk out/TimeGuard.apk
+          cd out && git init -q -b apk
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add TimeGuard.apk && git commit -q -m "APK for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" apk
