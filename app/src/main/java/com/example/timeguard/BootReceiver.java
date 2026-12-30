@@ -9,6 +9,7 @@ public class BootReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         boolean ours = Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+        if (ours) SoundService.sync(c);
         if (ours && Config.prefs(c).getBoolean("enabled", false)) {
             c.startForegroundService(new Intent(c, WatchService.class));
         }

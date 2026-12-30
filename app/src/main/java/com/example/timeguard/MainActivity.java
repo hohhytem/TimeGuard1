@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
         WatchService.createChannels(this);
         d = getResources().getDisplayMetrics().density;
         build(true);
+        SoundService.sync(this);
         if (Config.prefs(this).getBoolean("enabled", false) && hasUsageAccess()) {
             startForegroundService(new Intent(this, WatchService.class));
         }
@@ -172,6 +173,9 @@ public class MainActivity extends Activity {
         week = new WeekView(this, theme);
         weekCard.addView(week, new LinearLayout.LayoutParams(-1, -2));
 
+        option("ИНДИКАТОР ЗВУКА",
+                "Кружок поверх экрана: звук, вибро или тихо. Тап открывает громкость.",
+                "sound", true);
         option("СЧЁТЧИК ПОВЕРХ ПРИЛОЖЕНИЯ", "Таймер на экране, пока ты там. Его можно перетащить.",
                 "counter", true);
         option("РЕЖИМ «ЖЁСТКАЧ»", "При переборе экран закрывается на 30 секунд.", "hard", true);
@@ -198,8 +202,8 @@ public class MainActivity extends Activity {
         toValue = timeButton(times, "to");
 
         LinearLayout themes = card();
-        themes.addView(text("ТЕМА", 12, theme.muted));
-        for (int i = 0; i < Theme.ALL.length; i++) themeRow(themes, i);
+        themes.addView(text("ТЕМА · " + theme.name.toUpperCase(), 12, theme.muted));
+        add(themes, new ThemeSwitch(this, theme, Theme.index(this), this::switchTheme));
 
         pill(root, "Добавить виджет на экран", false, () -> {
             AppWidgetManager widgets = AppWidgetManager.getInstance(this);
@@ -265,6 +269,7 @@ public class MainActivity extends Activity {
                 return false;
             }
             Config.prefs(this).edit().putBoolean(key, on).apply();
+            if (key.equals("sound")) SoundService.sync(this);
             return true;
         });
         toggle.setContentDescription(title);
@@ -423,16 +428,6 @@ public class MainActivity extends Activity {
         lp.setMargins(px(4), px(8), px(4), 0);
         parent.addView(v, lp);
         return v;
-    }
-
-    private void themeRow(LinearLayout parent, int index) {
-        Theme t = Theme.ALL[index];
-        boolean selected = index == Theme.index(this);
-        TextView v = text((selected ? "● " : "○ ") + t.name, 16, t.text);
-        v.setPadding(px(16), px(12), px(16), px(12));
-        v.setBackground(shape(t.bg, selected ? theme.accent : t.line, 16));
-        clickable(v, () -> switchTheme(index));
-        add(parent, v);
     }
 
     @SuppressWarnings("deprecation")

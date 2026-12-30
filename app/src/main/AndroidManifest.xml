@@ -38,6 +38,15 @@
                 android:value="Personal screen time limit reminders" />
         </service>
 
+        <service
+            android:name=".SoundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating sound mode indicator" />
+        </service>
+
         <receiver android:name=".Widget" android:exported="false" android:label="TimeGuard">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
